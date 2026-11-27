@@ -25,6 +25,8 @@ cp .env.example .env
 
 Vous pouvez maintenant lancer la commande `pnpm install` pour installer les packages du projet et `pnpm build` pour build les packages.
 
+Les conventions de contribution (vérifications, migrations, Git et PR) sont résumées dans [AGENTS.md](AGENTS.md), à lire aussi par les agents de code.
+
 ## URLs
 
 | Environnement                                      | URL                                                       |
@@ -198,7 +200,7 @@ select audit.audit_table('documents',
                          '{text}');
 ```
 
-Pour voir la [configuration du trigger](targets/hasura/migrations/1613474820206_audit_trigger/up.sql)
+Pour voir la [configuration du trigger](targets/hasura/migrations/default/1613474820206_audit_trigger/up.sql)
 
 ## Suppression des données anciennes
 
