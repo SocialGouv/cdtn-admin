@@ -117,6 +117,7 @@ build:
   variables:
     BUILD_CONTEXT: "."
     BUILD_TAGS: "sha-$CI_COMMIT_SHA,$CI_COMMIT_REF_SLUG"
+    BUILD_CACHE_REGISTRY: "true"
     BUILD_ARGS: |
       HTTP_PROXY=$PIC_PROXY
       HTTPS_PROXY=$PIC_PROXY
