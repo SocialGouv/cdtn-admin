@@ -31,8 +31,8 @@
     "@socialgouv/cdtn-slugify": "^4.52.1",
     "@socialgouv/cdtn-types": "workspace:^",
     "@socialgouv/cdtn-utils": "^4.230.0",
-    "axios": "^0.26.1",
-    "body-parser": "^1.19.2",
+    "axios": "^0.34.0",
+    "body-parser": "^1.20.9",
     "cors": "^2.8.5",
     "express": "^4.17.3",
     "html-to-text": "^9.0.5",
@@ -45,7 +45,7 @@
     "p-queue": "^6.6.2",
     "react": "^19.1.0",
     "reflect-metadata": "^0.1.13",
-    "zod": "^3.14.2"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@shared/eslint-config": "workspace:^",
