@@ -54,6 +54,17 @@ include:
       image_target_object: ".cdtn-admin.imageTag"
 
 variables:
+  PIC_PROXY: "http://proxyweb.intranet.social.gouv.fr:8002"
+  PIC_NO_PROXY: "pic.sg.social.gouv.fr,pic-registry.sg.social.gouv.fr,localhost,127.0.0.1"
+
+default:
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - runner_external_dependency_failure
+      - runner_interrupted
+      - scheduler_failure
 
 stages:
   - build
@@ -106,6 +117,14 @@ build:
   variables:
     BUILD_CONTEXT: "."
     BUILD_TAGS: "sha-$CI_COMMIT_SHA,$CI_COMMIT_REF_SLUG"
+    BUILD_ARGS: |
+      HTTP_PROXY=$PIC_PROXY
+      HTTPS_PROXY=$PIC_PROXY
+      NO_PROXY=$PIC_NO_PROXY
+      http_proxy=$PIC_PROXY
+      https_proxy=$PIC_PROXY
+      no_proxy=$PIC_NO_PROXY
+      NODE_USE_ENV_PROXY=1
   rules: *build-rules
 
 # PUBLISH : chart Helm UNIQUE (multi-workloads). appVersion = sha = tag commun aux 5 images.

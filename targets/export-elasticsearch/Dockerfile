@@ -37,6 +37,7 @@ WORKDIR /app
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 
+ARG NODE_USE_ENV_PROXY
 RUN corepack enable && corepack prepare pnpm@10.30.0 --activate
 
 COPY --from=manifests /manifests/ ./
@@ -60,6 +61,7 @@ WORKDIR /app
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 
+ARG NODE_USE_ENV_PROXY
 RUN corepack enable && corepack prepare pnpm@10.30.0 --activate
 
 # Workspace config + lockfile + version-normalized package.jsons for install
