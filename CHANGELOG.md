@@ -3,6 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [2.83.0](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/compare/v2.82.1...v2.83.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **build:** tout le réseau des builds par le proxy et relances sur panne de runner ([c27780b](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/c27780bd87cfd64407fe36902c02e5ff2d1e4fb7))
+* **ci:** réparation du hook precommit, ajout de pytest en CI et correction d'un lien du README ([#1751](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/issues/1751)) ([cdd5676](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/cdd5676ee630c700eb989fd0f15f3480430d1556))
+* script d'anonymisation rejouable sur une base déjà anonymisée ([8454924](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/84549242ae4d9f68eb143fca82db112b8b9fc193))
+
+
+### Features
+
+* **analysis:** taux de réponse et score de l'évaluation des contributions ([#7587](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/issues/7587)) ([#1744](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/issues/1744)) ([5ca5e3e](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/5ca5e3eb89c9aa1627fd4f1fd10517a961606bca))
+* **build:** cache de toutes les étapes des builds ([508aa99](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/508aa994aecb53e047283aa718eef6f2be74ce54))
+* **settings:** NPS widget on/off switch in the admin ([0daae42](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/commits/0daae42daf447567cbb55a7d5ed1aa53fd2beeba))
+
+
+
+## [2.80.2](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/compare/v2.80.1...v2.80.2) (2026-11-26)
+
+
+
+
+
 ## [2.82.1](https://pic.sg.social.gouv.fr/socialgouv/produits-dnum/citoyens/cdtn/cdtn-admin/compare/v2.82.0...v2.82.1) (2026-11-26)
 
 **Note:** Version bump only for package cdtn-admin
