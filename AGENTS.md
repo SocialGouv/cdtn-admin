@@ -70,6 +70,7 @@ uv run pytest                # pas lancé en CI : à faire en local
 
 - Commits conventionnels `type(scope): description` : type et scope en anglais, description en français. Ex. `feat(analysis): ajout de la retention brut-net`.
 - **Titres et descriptions de PR en français.**
+- Toute MR ouverte sur la PIC (GitLab, remote `origin`) est créée **en draft** : `glab mr create --draft` (ou titre préfixé par `Draft:`). Ne la sortir du draft que sur demande.
 - Branches `issue-<numéro>-<slug>`. Une branche préfixée `linked` (`linked-ma-feature`) partage l'index Elasticsearch avec la branche homonyme du repo frontend CDTN (cf. README).
 - Chaque branche poussée déploie un environnement de review (`review-auto.yaml`).
 - Le hook husky `pre-commit` retire les sorties des notebooks. Ne pas commiter `analysis/output/` ni les dumps du pipeline L2 (`analysis/notebooks/l2/*.{csv,xlsx,json}`).
