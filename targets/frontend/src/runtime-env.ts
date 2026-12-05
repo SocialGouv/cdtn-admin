@@ -28,7 +28,7 @@
 // - Ne pas réintroduire de préfixe `NEXT_PUBLIC_` pour ces variables.
 // - Pour ajouter une variable lue par le navigateur : l'ajouter à
 //   `CLIENT_ENV_KEYS`, la définir dans les `www.configmap.yaml` de chaque
-//   environnement (.kontinuous/env/*/templates/), puis l'utiliser via
+//   environnement (dépôt cdtn-gitops), puis l'utiliser via
 //   `getRuntimeEnv`.
 
 export const CLIENT_ENV_KEYS = [

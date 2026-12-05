@@ -32,6 +32,9 @@ local_dump
 .npmTiptapToken.secret
 
 # Generated files
+# Écrits par lerna version (job GitLab `release`) : ne pas les reformater à la main
+**/CHANGELOG.md
+lerna.json
 targets/ingester/data/**
 targets/hasura/**
 # Écrits par le pipeline L2 (json.dumps), régénérés tels quels
@@ -42,8 +45,6 @@ targets/export-elasticsearch/dataset/fiches_service_public_links.json
 coverage
 .nyc_output
 
-# Kontinuous
-.kontinuous/**
 /.nx/workspace-data
 
 # pnpm

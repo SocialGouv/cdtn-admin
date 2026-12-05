@@ -1,17 +1,27 @@
 # ============================================================================
 # cdtn-admin (back-office + pipeline data CDTN) — CI + CD sur GitLab PIC.
-#   build   : 5 images via BuildKit DinD mutualisé (ci-common), `parallel: matrix`
-#             (frontend, hasura, ingester, alert, export). GitHub reste source de vérité.
-#   publish : chart Helm UNIQUE `charts/cdtn-admin` (multi-workloads) en OCI (appVersion = sha
-#             commun aux 5 images).
-#   deploy  : DÉCLENCHE cdtn-gitops (trigger multi-projet, CI_JOB_TOKEN + allowlist inbound)
-#             en passant CHART_NAME=cdtn-admin / CHART_VERSION. Pas de token gitops ici.
-# Déploiement : Atlas v2 (zone dev) via ArgoCD synchronisant cdtn-gitops.
-# Voir docs/30-migrations/cdtn.md.
+# La PIC est la source de vérité (code, MR, CI, releases). Le dépôt GitHub
+# SocialGouv/cdtn-admin n'en est plus qu'un miroir en lecture seule (Actions désactivé).
 #
-# ⚠ Build-secret `NPM_TIPTAP_TOKEN` (registre privé @tiptap-pro) REQUIS pour frontend & export
-#   (le .npmrc référence ${NPM_TIPTAP_TOKEN} ; install KO sans). Passé via `BUILD_SECRETS` —
-#   support ajouté au backend DinD de ci-common. Variable CI/CD `NPM_TIPTAP_TOKEN` (masquée).
+# Pipelines : pipeline de MR quand une MR est ouverte, sinon pipeline de branche (jamais les
+# deux pour un même push), plus les tags vX.Y.Z.
+#   test    : contrôles qualité sur toutes les branches et MR (build + lint + format + type-check
+#             + tests pnpm, hadolint, ruff + pytest de `analysis/`, SAST, titre de MR).
+#             `needs: []` : ils démarrent tout de suite et ne bloquent ni build ni déploiement.
+#   build   : 6 images via BuildKit DinD mutualisé (ci-common), `parallel: matrix`
+#             (frontend, hasura, ingester, alert, export, analysis). main et tags seulement.
+#   deploy  : DÉCLENCHE cdtn-gitops (composant trigger_app, CI_JOB_TOKEN + allowlist inbound),
+#             qui écrit le tag d'image dans `.cdtn-admin.imageTag` de l'env visé : dev, test,
+#             preprod depuis main ; prod (manuel) depuis un tag vX.Y.Z. Pas de token gitops ici.
+#             Le chart Helm est dans le dépôt cdtn-charts, plus dans celui-ci.
+#   release : lerna, via une MR release/vX.Y.Z puis tag + release GitLab (voir plus bas).
+# Déploiement : Atlas v2 via ArgoCD synchronisant cdtn-gitops.
+#
+# ⚠ Secret `NPM_TIPTAP_TOKEN` (registre privé @tiptap-pro) REQUIS pour `pnpm install` (le
+#   .npmrc référence ${NPM_TIPTAP_TOKEN} ; install KO sans) : build frontend & export (passé via
+#   `BUILD_SECRETS`, support ajouté au backend DinD de ci-common) et contrôles qualité pnpm (lu
+#   dans l'environnement du job). Variable CI/CD `NPM_TIPTAP_TOKEN` (masquée, non protégée :
+#   elle doit rester lisible depuis les branches de travail).
 # ============================================================================
 
 include:
@@ -52,6 +62,19 @@ include:
       app_name: cdtn
       deploy_action: prod
       image_target_object: ".cdtn-admin.imageTag"
+  # hadolint sur tous les Dockerfile : composant du catalogue PIC (miroir du composant GitLab
+  # codequality-os-scanners-integration), maintenu par l'équipe PIC/devops. Bloquant dès le
+  # niveau `error` comme l'ancien workflow GitHub ; produit aussi un rapport Code Quality.
+  - component: $CI_SERVER_FQDN/socialgouv/commun/cicd_components/codequality-os-scanners-integration/hadolint@1.7.0
+    inputs:
+      stage: test
+      tags: [socialgouv-linux-small-amd64]
+      image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/hadolint/hadolint:v2.15.1-debian
+      hadolint_args: "--failure-threshold error"
+      allow_failure: false
+  # SAST (remplace CodeQL de GitHub) : template GitLab, comme le composant docker-image du
+  # groupe socialgouv/commun. semgrep-sast analyse JS/TS et Python.
+  - template: Jobs/SAST.gitlab-ci.yml
 
 variables:
   PIC_PROXY: "http://proxyweb.intranet.social.gouv.fr:8002"
@@ -59,6 +82,8 @@ variables:
   GET_SOURCES_ATTEMPTS: "3"
   RESTORE_CACHE_ATTEMPTS: "3"
   ARTIFACT_DOWNLOAD_ATTEMPTS: "3"
+  # Jobs SAST dans le pipeline de MR quand une MR est ouverte (sinon pipeline de branche).
+  AST_ENABLE_MR_PIPELINES: "true"
 
 default:
   retry:
@@ -69,25 +94,180 @@ default:
       - runner_interrupted
       - scheduler_failure
 
+# `test` après `deploy` : les prepare-deploy-* (sans `needs`) attendent les stages précédents,
+# un contrôle qualité en échec ne doit pas bloquer le déploiement. Les jobs de `test` ont
+# `needs: []` et démarrent dès le début du pipeline.
 stages:
   - build
   - deploy
+  - test
   - release
 
+# Pipeline de MR quand une MR est ouverte, sinon pipeline de branche : pas de doublon
+# branche + MR pour un même push.
 workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
     - if: $CI_COMMIT_BRANCH
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
 
+# Images Docker : main et tags de version seulement, jamais les branches de travail (les
+# deploy-* ont leurs propres règles, dans les composants trigger_app : main et tags).
 .build-rules: &build-rules
   - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
-  - if: $CI_COMMIT_BRANCH =~ /^(feat|fix|chore|migration)\//
   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+# Contrôles qualité : pipelines de MR et de branche (main compris), pas les tags.
+.quality-rules: &quality-rules
+  - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  - if: $CI_COMMIT_BRANCH
+
+.proxy-variables: &proxy-variables
+  HTTP_PROXY: $PIC_PROXY
+  HTTPS_PROXY: $PIC_PROXY
+  NO_PROXY: $PIC_NO_PROXY
+  http_proxy: $PIC_PROXY
+  https_proxy: $PIC_PROXY
+  no_proxy: $PIC_NO_PROXY
+
 # ---------------------------------------------------------------------------
-# BUILD : 5 images via le backend DinD mutualisé (ci-common). cdtn = produit -> DinD.
+# TEST : contrôles qualité (ex-workflows GitHub quality.yml, python-analysis.yml,
+# codeql-analysis.yml). Images Docker Hub via le Dependency Proxy du groupe : en direct, des
+# `docker pull` restaient bloqués plus de 30 min sur certains runners.
+# ---------------------------------------------------------------------------
+.node:
+  stage: test
+  image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/node:24.22.1-bookworm
+  tags: [socialgouv-linux-small-amd64]
+  interruptible: true
+  needs: []
+  variables:
+    <<: *proxy-variables
+    PNPM_STORE_DIR: $CI_PROJECT_DIR/.pnpm-store
+  cache:
+    key:
+      files: [pnpm-lock.yaml]
+    paths: [.pnpm-store]
+  before_script:
+    - npm install -g pnpm@10.30.0
+    # NPM_TIPTAP_TOKEN (variable CI/CD) est lu par le .npmrc.
+    - pnpm install --frozen-lockfile --store-dir "$PNPM_STORE_DIR"
+  rules: *quality-rules
+
+# Un job par contrôle, tous les paquets concernés dedans : `--no-bail` remonte toutes les
+# erreurs, `--workspace-concurrency=1` traite les paquets un par un (en parallèle, les workers
+# Jest étaient tués faute de mémoire). Les paquets shared/* et le prebuild du frontend sont
+# construits avant, comme le build complet que réutilisaient les jobs GitHub.
+.node-workspace:
+  extends: .node
+  script:
+    - pnpm --filter "./shared/**" --if-present run build
+    - pnpm --filter frontend run prebuild
+    - pnpm --no-bail --workspace-concurrency=1 $PACKAGES run $CHECK $CHECK_ARGS
+
+quality-build:
+  extends: .node
+  script:
+    - pnpm build
+
+quality-lint:
+  extends: .node-workspace
+  variables:
+    CHECK: lint
+    PACKAGES: --filter frontend --filter alert-cli --filter ingester --filter export-elasticsearch --filter @socialgouv/cdtn-elasticsearch
+
+quality-format:
+  extends: .node
+  script:
+    - pnpm format:check
+
+quality-type-check:
+  extends: .node-workspace
+  variables:
+    CHECK: type-check
+    PACKAGES: --filter frontend --filter alert-cli --filter ingester --filter export-elasticsearch --filter @socialgouv/cdtn-types --filter @shared/utils
+
+quality-test:
+  extends: .node-workspace
+  variables:
+    CHECK: test
+    # 2 workers Jest, comme les runners GitHub à 2 cœurs (au-delà : SIGKILL, timeouts 5 s).
+    CHECK_ARGS: --maxWorkers=2
+    PACKAGES: --filter frontend --filter alert-cli --filter ingester --filter export-elasticsearch --filter @socialgouv/cdtn-elasticsearch --filter @shared/utils
+
+# hadolint_scan vient du composant hadolint (cf. include). Comme les autres contrôles qualité :
+# démarre tout de suite et annulable.
+hadolint_scan:
+  needs: []
+  interruptible: true
+
+# analysis/ : projet Python (uv) hors workspace pnpm. Seulement si analysis/ ou la CI change.
+python-analysis:
+  stage: test
+  image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+  tags: [socialgouv-linux-small-amd64]
+  interruptible: true
+  needs: []
+  variables:
+    <<: *proxy-variables
+    UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
+  cache:
+    key:
+      files: [analysis/uv.lock]
+    paths: [.uv-cache]
+  script:
+    - cd analysis
+    # Sans --no-build (ex-workflow GitHub) : le projet lui-même doit être construit (uv_build).
+    - uv sync --frozen
+    - uv run --frozen ruff check .
+    - uv run --frozen ruff format --check .
+    - uv run --frozen pytest
+    - uv cache prune --ci
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: &analysis-changes ["analysis/**/*", ".gitlab-ci.yml"]
+    - if: $CI_COMMIT_BRANCH
+      changes: *analysis-changes
+
+# SAST : jobs du template (semgrep-sast…) sur nos runners, sans attendre build ni déploiement.
+.sast-analyzer:
+  tags: [socialgouv-linux-small-amd64]
+  interruptible: true
+  needs: []
+
+# Titre de MR au format Conventional Commits : la MR est squashée, son titre devient le message
+# du commit sur main, d'où lerna calcule la version et le CHANGELOG. Un titre modifié ne relance
+# pas de pipeline : relancer ce job après correction.
+mr-title:
+  stage: test
+  image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine:3.22
+  tags: [socialgouv-linux-small-amd64]
+  interruptible: true
+  needs: []
+  variables:
+    GIT_STRATEGY: none
+    TITLE_REGEX: '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()]+\))?!?: .+'
+  # Script volontairement minimal (ni pipe, ni condition) : le pare-feu de la PIC rejette sinon
+  # la validation du fichier par l'API de lint. Le titre est affiché s'il est conforme, le job
+  # échoue sinon.
+  script:
+    - 'title="${CI_MERGE_REQUEST_TITLE#Draft: }"'
+    - 'title="${title#\[Draft\] }"'
+    - 'title="${title#(Draft) }"'
+    - printf '%s\n' "$title" > mr-title.txt
+    - "printf 'Titre attendu (Conventional Commits) : type(scope): description, type parmi build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test.\\n'"
+    - grep -E "$TITLE_REGEX" mr-title.txt
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# ---------------------------------------------------------------------------
+# BUILD : 6 images via le backend DinD mutualisé (ci-common). cdtn = produit -> DinD.
 # Chaque cible a son Dockerfile/contexte ; frontend & export reçoivent le build-secret tiptap.
 # ---------------------------------------------------------------------------
 build:
@@ -131,9 +311,7 @@ build:
       NODE_USE_ENV_PROXY=1
   rules: *build-rules
 
-# PUBLISH : chart Helm UNIQUE (multi-workloads). appVersion = sha = tag commun aux 5 images.
-
-# DEPLOY : déclenche cdtn-gitops (bump de la dépendance `cdtn-admin` du wrapper apps/cdtn-dev).
+# DEPLOY : déclenche cdtn-gitops (tag d'image `sha-<commit>` écrit dans `.cdtn-admin.imageTag`).
 deploy-dev:
   needs: ["build", "prepare-deploy-dev"]
   environment:
@@ -157,7 +335,7 @@ deploy-prod:
   environment:
     name: prod
 
-# RELEASE : même chaîne que .github/workflows/release.yml (lerna), mais via une MR car
+# RELEASE : même chaîne lerna que l'ancien workflow GitHub `release.yml`, mais via une MR car
 # `main` est protégée sur la PIC.
 #   1. `release` (manuel sur main) : lerna version calcule la version (conventional commits),
 #      bump des package.json + CHANGELOG commité sur release/vX.Y.Z, MR ouverte vers main.

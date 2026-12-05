@@ -2,7 +2,6 @@
   "command": {
     "version": {
       "conventionalCommits": true,
-      "createRelease": "github",
       "message": "chore(release): version %v"
     }
   },
